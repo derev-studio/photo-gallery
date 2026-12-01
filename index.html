@@ -702,6 +702,7 @@
 </style>
 <script src="analytics-client.js"></script>
 <style>.comment-media-tools{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;align-items:center}.comment-media-tools button,.comment-media-pick{font:inherit;font-size:12px!important;padding:6px 9px!important;background:#e8f2ed!important;color:#185c45!important;border:1px solid #b5d0c2!important;border-radius:8px;cursor:pointer}.comment-media-pick input{display:none}.comment-media-status{font-size:12px;overflow-wrap:anywhere}.c-text a{color:#185c45;text-decoration:underline;overflow-wrap:anywhere}.comment-media-image{display:block;max-width:100%;max-height:380px;margin:6px 0;border-radius:8px}.c-text .video-media{display:block;width:100%;margin:6px 0}.c-text .video-media iframe{width:100%;aspect-ratio:16/9;height:auto;border:0}</style>
+<style>.comment-audio{box-sizing:border-box;width:100%;max-width:480px;background:#eef5f0;border:1px solid #c4dacf;border-radius:14px;padding:12px;margin:8px 0}.comment-audio-title{font-weight:600;color:#185c45;overflow-wrap:anywhere;margin-bottom:8px}.comment-audio audio{display:block;width:100%;height:44px}</style>
 </head>
 <body>
 <svg class="rating-defs" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><linearGradient id="ratingGold" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#fff7bd"/><stop offset=".38" stop-color="#ffd94a"/><stop offset=".69" stop-color="#ffb300"/><stop offset="1" stop-color="#dd8500"/></linearGradient></defs></svg>
@@ -2593,6 +2594,12 @@
                 if (url.protocol === 'https:') {
                     if (parseVideoLink(candidate)) out += renderVideoMedia({videoUrl:candidate});
                     else if (/\.(?:jpg|jpeg|png|gif|webp|avif)$/i.test(url.pathname)) out += '<img class="comment-media-image" loading="lazy" referrerpolicy="no-referrer" src="' + href + '" alt="Изображение в комментарии">';
+                    else if (/\.(?:mp3|m4a|ogg|oga|wav|aac|flac|opus)$/i.test(url.pathname)) {
+                        let title = url.pathname.split('/').pop();
+                        try { title = decodeURIComponent(title); } catch {}
+                        title = title.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
+                        out += '<div class="comment-audio"><div class="comment-audio-title">♫ ' + escapeHtml(title || 'Аудиозапись') + '</div><audio controls preload="none" src="' + href + '"></audio></div>';
+                    }
                     else if (/\.(?:mp4|webm|ogv)$/i.test(url.pathname)) out += '<video class="comment-media-image" controls playsinline preload="none" src="' + href + '"></video>';
                 }
                 out += escapeHtml(match[0].slice(candidate.length));
@@ -2637,8 +2644,20 @@
             } catch(e) { alert('Не удалось загрузить изображение: ' + e.message); }
             finally { picker.value = ''; picker.disabled = false; if (submit) submit.disabled = false; }
         };
+        window.addCommentAudio = function(button) {
+            const input = button.closest('.comment-media-tools').parentElement.querySelector('textarea');
+            const value = prompt('Вставьте прямую HTTPS-ссылку на MP3 или другой аудиофайл');
+            if (!value || !input) return;
+            try {
+                const url = new URL(value.trim());
+                if (url.protocol !== 'https:' || !/\.(?:mp3|m4a|ogg|oga|wav|aac|flac|opus)$/i.test(url.pathname)) throw new Error();
+                input.value += (input.value ? '\n' : '') + url.href;
+                input.dispatchEvent(new Event('input', {bubbles:true}));
+                input.focus();
+            } catch { alert('Нужна прямая HTTPS-ссылка на аудиофайл, например https://example.com/song.mp3'); }
+        };
         function commentMediaToolbar() {
-            return '<div class="comment-media-tools"><label class="comment-media-pick">📷 Фото<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onchange="attachCommentImage(this)"></label><button type="button" onclick="addCommentLink(this,true)">▶ Видео</button><button type="button" onclick="addCommentLink(this,false)">🔗 Ссылка</button><span class="comment-media-status" role="status"></span></div>';
+            return '<div class="comment-media-tools"><label class="comment-media-pick">📷 Фото<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onchange="attachCommentImage(this)"></label><button type="button" onclick="addCommentLink(this,true)">▶ Видео</button><button type="button" onclick="addCommentAudio(this)">♫ Музыка</button><button type="button" onclick="addCommentLink(this,false)">🔗 Ссылка</button><span class="comment-media-status" role="status"></span></div>';
         }
 
         window.addComment = async function(photoId) {
