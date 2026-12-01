@@ -701,6 +701,7 @@
 @media(max-width:650px) {header h1 {font-size:clamp(17px,5vw,22px)} .tab.sites-menu-trigger {min-height:32px;padding:6px 12px;font-size:13px} .sites-label-full {display:none} .sites-label-compact {display:inline} .sites-drawer {width:min(370px,90vw);padding:24px 18px;border-radius:20px 0 0 20px} .sites-drawer-head h2 {font-size:22px}}
 </style>
 <script src="analytics-client.js"></script>
+<style>.comment-media-tools{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;align-items:center}.comment-media-tools button,.comment-media-pick{font:inherit;font-size:12px!important;padding:6px 9px!important;background:#e8f2ed!important;color:#185c45!important;border:1px solid #b5d0c2!important;border-radius:8px;cursor:pointer}.comment-media-pick input{display:none}.comment-media-status{font-size:12px;overflow-wrap:anywhere}.c-text a{color:#185c45;text-decoration:underline;overflow-wrap:anywhere}.comment-media-image{display:block;max-width:100%;max-height:380px;margin:6px 0;border-radius:8px}.c-text .video-media{display:block;width:100%;margin:6px 0}.c-text .video-media iframe{width:100%;aspect-ratio:16/9;height:auto;border:0}</style>
 </head>
 <body>
 <svg class="rating-defs" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><linearGradient id="ratingGold" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#fff7bd"/><stop offset=".38" stop-color="#ffd94a"/><stop offset=".69" stop-color="#ffb300"/><stop offset="1" stop-color="#dd8500"/></linearGradient></defs></svg>
@@ -2505,7 +2506,7 @@
                                         ${comments.map(c => `
                                             <div class="comment" data-cid="${c.id}">
                                                 <span class="c-author">${escapeHtml(c.author)}</span>
-                                                <span class="c-text" ${activeCommentEdits.has(`${item.id}:${c.id}`) ? 'hidden' : ''}>${escapeHtml(c.text)}</span>
+                                                <span class="c-text" ${activeCommentEdits.has(`${item.id}:${c.id}`) ? 'hidden' : ''}>${renderCommentMedia(c.text)}</span>
                                                 <span class="c-time">${escapeHtml(c.time)}</span>
                                                 <span class="c-actions">
                                                     ${canEditComment(c) ? `<button onclick="editComment(${item.id},'${c.id}')" title="Изменить комментарий" aria-label="Изменить комментарий">✎ Изменить</button>` : ''}
@@ -2523,11 +2524,12 @@
                                                 </div>` : ''}
                                                 <div class="reply-form" id="reply-${item.id}-${c.id}">
                                                     <textarea rows="2" placeholder="Ответ..." id="reply-input-${item.id}-${c.id}"></textarea>
+                                                    ${commentMediaToolbar()}
                                                     <button onclick="submitReply(${item.id},'${c.id}')">Ответить</button>
                                                 </div>
                                                 <div class="child-comments" id="replies-${item.id}-${c.id}">
                                                     ${c.replies ? c.replies.map(r => `
-                                                        <div class="comment"><span class="c-author">${escapeHtml(r.author)}</span><span class="c-text">${escapeHtml(r.text)}</span><span class="c-time">${escapeHtml(r.time)}</span></div>
+                                                        <div class="comment"><span class="c-author">${escapeHtml(r.author)}</span><span class="c-text">${renderCommentMedia(r.text)}</span><span class="c-time">${escapeHtml(r.time)}</span></div>
                                                     `).join('') : ''}
                                                 </div>
                                             </div>
@@ -2535,6 +2537,7 @@
                                     </div>
                                     <div class="comment-input-area" ${[...activeCommentEdits].some(k => k.startsWith(item.id + ':')) ? 'hidden' : ''}>
                                         <textarea id="comment-input-${item.id}" data-comment-photo="${item.id}" placeholder="Ваш комментарий..." rows="10" maxlength="60000" aria-label="Написать комментарий или рассказ (до 60 000 символов)"></textarea>
+                                        ${commentMediaToolbar()}
                                         <div class="comment-length-note">Комментарий или рассказ — до 60 000 символов.</div>
                                         <button onclick="addComment(${item.id})">Опубликовать комментарий</button>
                                     </div>
@@ -2574,6 +2577,70 @@
         });
 
         // ===== КОММЕНТАРИИ =====
+
+        function renderCommentMedia(value) {
+            const raw = String(value ?? '');
+            const pattern = /https?:\/\/[^\s<>"']+/gi;
+            let out = '', last = 0;
+            for (const match of raw.matchAll(pattern)) {
+                const candidate = match[0].replace(/[.,!?;:)\]}]+$/, '');
+                out += escapeHtml(raw.slice(last, match.index));
+                let url;
+                try { url = new URL(candidate); } catch { out += escapeHtml(match[0]); last = match.index + match[0].length; continue; }
+                const href = escapeHtml(url.href);
+                const link = '<a href="' + href + '" target="_blank" rel="noopener noreferrer ugc">' + escapeHtml(candidate) + '</a>';
+                out += link;
+                if (url.protocol === 'https:') {
+                    if (parseVideoLink(candidate)) out += renderVideoMedia({videoUrl:candidate});
+                    else if (/\.(?:jpg|jpeg|png|gif|webp|avif)$/i.test(url.pathname)) out += '<img class="comment-media-image" loading="lazy" referrerpolicy="no-referrer" src="' + href + '" alt="Изображение в комментарии">';
+                    else if (/\.(?:mp4|webm|ogv)$/i.test(url.pathname)) out += '<video class="comment-media-image" controls playsinline preload="none" src="' + href + '"></video>';
+                }
+                out += escapeHtml(match[0].slice(candidate.length));
+                last = match.index + match[0].length;
+            }
+            return out + escapeHtml(raw.slice(last));
+        }
+        window.addCommentLink = function(button, video) {
+            const input = button.parentElement.parentElement.querySelector('textarea');
+            const value = prompt(video ? 'Вставьте ссылку на YouTube, VK, Dailymotion или MP4' : 'Вставьте ссылку на сайт или изображение');
+            if (!value) return;
+            try {
+                const url = new URL(value.trim());
+                if (!['https:', 'http:'].includes(url.protocol)) throw new Error();
+                input.value += (input.value ? '\n' : '') + url.href;
+                input.dispatchEvent(new Event('input', {bubbles:true}));
+                input.focus();
+            } catch { alert('Нужна действительная ссылка http:// или https://'); }
+        };
+        window.attachCommentImage = async function(picker) {
+            const file = picker.files?.[0];
+            if (!file) return;
+            const form = picker.parentElement.parentElement.parentElement;
+            const input = form.querySelector('textarea');
+            const status = picker.parentElement.parentElement.querySelector('.comment-media-status');
+            const submit = form.querySelector('button:not([type="button"])');
+            const id = input.id;
+            const previous = input.value;
+            if (submit) submit.disabled = true;
+            picker.disabled = true;
+            try {
+                const account = await ensureGoogleUser();
+                if (!account) return;
+                status.textContent = 'Загрузка изображения…';
+                const image = await prepareForUpload(file);
+                const result = await uploadToImgBB(image, await account.getIdToken(), p => { status.textContent = 'Загрузка: ' + p + '%'; });
+                const live = document.getElementById(id);
+                if (!live) { prompt('Изображение загружено. Скопируйте ссылку:', result.url); return; }
+                live.value = (live.value || previous) + ((live.value || previous) ? '\n' : '') + result.url;
+                live.dispatchEvent(new Event('input', {bubbles:true}));
+                status.textContent = 'Изображение добавлено. Опубликуйте ответ.';
+            } catch(e) { alert('Не удалось загрузить изображение: ' + e.message); }
+            finally { picker.value = ''; picker.disabled = false; if (submit) submit.disabled = false; }
+        };
+        function commentMediaToolbar() {
+            return '<div class="comment-media-tools"><label class="comment-media-pick">📷 Фото<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onchange="attachCommentImage(this)"></label><button type="button" onclick="addCommentLink(this,true)">▶ Видео</button><button type="button" onclick="addCommentLink(this,false)">🔗 Ссылка</button><span class="comment-media-status" role="status"></span></div>';
+        }
+
         window.addComment = async function(photoId) {
             const input = document.getElementById(`comment-input-${photoId}`);
             if (!input) return;
@@ -2581,7 +2648,7 @@
             if (!text) { input.focus(); return; }
             const account = await ensureGoogleUser();
             if (!account) return;
-            const button = input.parentElement.querySelector('button');
+            const button = input.parentElement.querySelector('button[onclick^="addComment("]');
             button.disabled = true;
             try {
                 if (!allPhotos.some(p => String(p.id) === String(photoId))) throw new Error('Фотография не найдена');
@@ -2605,7 +2672,7 @@
             } catch (e) {
                 alert('Не удалось отправить: ' + e.message);
             } finally {
-                const liveButton = document.getElementById(`comment-input-${photoId}`)?.parentElement.querySelector('button');
+                const liveButton = document.getElementById(`comment-input-${photoId}`)?.parentElement.querySelector('button[onclick^="addComment("]');
                 if (liveButton) liveButton.disabled = false;
             }
         };
@@ -2632,7 +2699,7 @@
             const commentEl = document.querySelector(`#comments-${photoId} .comment[data-cid="${commentId}"] .c-text`);
             if (!form || !commentEl) return;
             if (!activeCommentEdits.has(key)) {
-                if (!commentEditDrafts.has(key)) commentEditDrafts.set(key, commentEl.textContent);
+                if (!commentEditDrafts.has(key)) commentEditDrafts.set(key, (allPhotos.find(p => String(p.id) === String(photoId))?.comments || []).find?.(c => String(c.id) === String(commentId))?.text ?? commentEl.textContent);
                 activeCommentEdits.add(key);
                 storeCommentDrafts();
             }
@@ -2683,7 +2750,7 @@
                 if (!result.committed) throw new Error('Не удалось изменить запись. Обновите страницу.');
                 window.cancelEditedComment(photoId, commentId);
                 const commentEl = document.querySelector(`#comments-${photoId} .comment[data-cid="${commentId}"] .c-text`);
-                if (commentEl) commentEl.textContent = text;
+                if (commentEl) commentEl.innerHTML = renderCommentMedia(text);
             } catch (e) {
                 status.textContent = 'Не сохранено: ' + e.message;
             } finally {
