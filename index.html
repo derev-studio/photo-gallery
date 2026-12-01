@@ -2528,8 +2528,8 @@
                                                     <button onclick="submitReply(${item.id},'${c.id}')">Ответить</button>
                                                 </div>
                                                 <div class="child-comments" id="replies-${item.id}-${c.id}">
-                                                    ${c.replies ? c.replies.map(r => `
-                                                        <div class="comment"><span class="c-author">${escapeHtml(r.author)}</span><span class="c-text">${renderCommentMedia(r.text)}</span><span class="c-time">${escapeHtml(r.time)}</span></div>
+                                                    ${c.replies ? c.replies.map((r, replyIndex) => `
+                                                        <div class="comment"><span class="c-author">${escapeHtml(r.author)}</span><span class="c-text">${renderCommentMedia(r.text)}</span><span class="c-time">${escapeHtml(r.time)}</span>${canEditComment(r) ? `<span class="c-actions" data-photo="${escapeHtml(item.id)}" data-comment="${escapeHtml(c.id)}" data-reply="${replyIndex}" data-snapshot="${escapeHtml(JSON.stringify([r.id || "",r.userUid || "",r.author || "",r.text || "",r.time || ""]))}"><button type="button" onclick="changeGalleryReply(this,false)">✎ Изменить ответ</button><button type="button" onclick="changeGalleryReply(this,true)">✕ Удалить ответ</button></span>` : ""}</div>
                                                     `).join('') : ''}
                                                 </div>
                                             </div>
@@ -2758,6 +2758,42 @@
             }
         };
 
+        window.changeGalleryReply = async function(button, remove) {
+            const {photo, comment, reply, snapshot} = button.parentElement.dataset;
+            const index = Number(reply);
+            if (!Number.isInteger(index) || index < 0 || !authUser) return;
+            let original;
+            try { original = JSON.parse(snapshot); } catch { return; }
+            let replacement;
+            if (remove) { if (!confirm('Удалить этот ответ?')) return; }
+            else {
+                replacement = prompt('Редактировать ответ:', original[3]);
+                if (replacement === null) return;
+                replacement = replacement.trim();
+                if (!replacement || replacement.length > 60000) { alert('Введите текст до 60 000 символов.'); return; }
+            }
+            button.disabled = true;
+            try {
+                const result = await db.ref(`photos/${photo}/comments`).transaction(current => {
+                    if (!current) return;
+                    const comments = Array.isArray(current) ? [...current] : Object.values(current);
+                    const i = comments.findIndex(c => c && String(c.id) === comment);
+                    if (i < 0) return;
+                    const replies = [...(comments[i].replies || [])];
+                    const target = replies[index];
+                    if (!target || !canEditComment(target)) return;
+                    const currentSnapshot = JSON.stringify([target.id || "",target.userUid || "",target.author || "",target.text || "",target.time || ""]);
+                    if (currentSnapshot !== snapshot) return;
+                    if (remove) replies.splice(index, 1);
+                    else replies[index] = {...target, text:replacement};
+                    comments[i] = {...comments[i], replies};
+                    return comments;
+                }, undefined, false);
+                if (!result.committed) throw new Error('Ответ изменился или нет права на изменение. Обновите страницу.');
+            } catch(e) { alert('Не удалось сохранить: ' + e.message); }
+            finally { button.disabled = false; }
+        };
+
         window.showReply = function(photoId, commentId) {
             const form = document.getElementById(`reply-${photoId}-${commentId}`);
             form.classList.toggle('show');
@@ -2770,6 +2806,7 @@
             const account = await ensureGoogleUser();
             if (!account) return;
             const reply = {
+                        id: Date.now() + "_" + Math.random().toString(36).slice(2,10),
                         author: account.displayName || account.email?.split('@')[0] || 'Участник',
                         userUid: account.uid,
                         text: text,
