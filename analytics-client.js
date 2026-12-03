@@ -34,6 +34,7 @@
     if (file === 'site-analytics.html') return 'site-analytics';
     if (file === 'analytics.html') return 'analytics';
     if (file === 'yaniv.html') return 'yaniv';
+    if (file === 'my-fair-lady.html') return 'my-fair-lady';
     if (file === 'ya-progolosoval.html') return 'ya-progolosoval';
     if (file === 'case-journey.html') return 'case-journey';
     if (file === 'ryzhik-professor.html') return 'ryzhik-professor';
@@ -49,6 +50,10 @@
     if (site === 'shuk') {
       // Normalized analytics path: treat this independent page as its own site.
       u.pathname = '/shuk/shuk.html';
+      return u.href;
+    }
+    if (site === 'my-fair-lady') {
+      u.pathname = '/my-fair-lady/my-fair-lady.html';
       return u.href;
     }
     if (site === 'yaniv') {
