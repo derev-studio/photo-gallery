@@ -630,6 +630,8 @@
             max-height:calc(100dvh - 32px); object-fit:contain;
             border-radius:8px; box-shadow:0 12px 45px rgba(0,0,0,.4);
         }
+        #lb-img[hidden], #lb-status[hidden] { display:none; }
+        #lb-status { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); max-width:calc(100vw - 32px); padding:10px 15px; border-radius:10px; background:#15231e; color:#fff; text-align:center; z-index:1; pointer-events:none; }
         .close-lb {
             position:fixed; top:12px; right:16px; z-index:1;
             border:0; background:#fff; color:#14241c; font-size:30px;
@@ -713,7 +715,8 @@
     <!-- ЛАЙТБОКС -->
     <div id="lightbox" role="dialog" aria-label="Просмотр фото" aria-hidden="true" onclick="closeLightbox(event)">
         <button type="button" class="close-lb" onclick="event.stopPropagation();closeLightbox()" aria-label="Закрыть">&times;</button>
-        <img id="lb-img" alt="Фотография в полном размере">
+        <img id="lb-img" alt="Фотография в полном размере" hidden>
+        <div id="lb-status" role="status" aria-live="polite" hidden></div>
     </div>
 
     <!-- АНИМАЦИЯ РАКЕТЫ (оверлей) -->
@@ -2945,14 +2948,75 @@
             const a = document.createElement('a'); a.href = imgUrl; a.download = 'gallery_image.jpg'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
         };
 
+        let lightboxRequest = 0;
+        let lightboxTimer = null;
         window.openLightbox = function(src) {
-            document.getElementById('lb-img').src = src;
-            document.getElementById('lightbox').style.display = 'flex';
-            document.getElementById('lightbox').setAttribute('aria-hidden','false');
+            const request = ++lightboxRequest;
+            clearTimeout(lightboxTimer);
+            const view = document.getElementById('lb-img');
+            const status = document.getElementById('lb-status');
+            const box = document.getElementById('lightbox');
+            const photo = allPhotos.find(p => p.img === src);
+            const thumb = photo ? galleryThumbUrl(photo) : '';
+            const fallback = thumb && thumb !== src ? thumb : '';
+            let originalDone = false, failed = false, previewReady = false;
+            const active = () => request === lightboxRequest;
+            const message = value => { status.textContent = value; status.hidden = !value; };
+            const show = url => { view.src = url; view.hidden = false; };
+            const tinyHostImage = image => {
+                try {
+                    const host = new URL(image.src).hostname;
+                    return /(^|\.)(ibb\.co|imgbb\.com)$/i.test(host)
+                        && image.naturalWidth === image.naturalHeight
+                        && image.naturalWidth > 0 && image.naturalWidth <= 256;
+                } catch { return false; }
+            };
+            view.hidden = true;
+            view.removeAttribute('src');
+            box.style.display = 'flex';
+            box.setAttribute('aria-hidden','false');
             document.body.style.overflow = 'hidden';
+            message('Загружается оригинал фотографии…');
+            const fail = () => {
+                if (!active() || originalDone) return;
+                originalDone = true; failed = true;
+                clearTimeout(lightboxTimer);
+                message(previewReady ? 'Оригинал временно недоступен. Показана миниатюра.' : 'Фото временно недоступно. Закройте просмотр и попробуйте позже.');
+            };
+            if (fallback) {
+                const preview = new Image();
+                preview.onload = () => {
+                    if (!active() || (originalDone && !failed) || tinyHostImage(preview)) return;
+                    previewReady = true;
+                    show(fallback);
+                    if (failed) message('Оригинал временно недоступен. Показана миниатюра.');
+                };
+                preview.src = fallback;
+            }
+            if (!/^https:\/\//i.test(src || '')) { fail(); return; }
+            const original = new Image();
+            original.onload = () => {
+                if (!active() || originalDone) return;
+                // ImgBB иногда возвращает маленькую квадратную картинку-заглушку вместо ошибки HTTP.
+                // При наличии другой миниатюры считаем такой ответ подозрительным.
+                if (fallback && tinyHostImage(original)) { fail(); return; }
+                originalDone = true;
+                clearTimeout(lightboxTimer);
+                show(src);
+                message('');
+            };
+            original.onerror = fail;
+            lightboxTimer = setTimeout(fail, 8000);
+            original.src = src;
         };
         window.closeLightbox = function(e) {
             if (e && e.target !== e.currentTarget) return;
+            ++lightboxRequest;
+            clearTimeout(lightboxTimer);
+            const view = document.getElementById('lb-img');
+            view.hidden = true;
+            view.removeAttribute('src');
+            document.getElementById('lb-status').hidden = true;
             document.getElementById('lightbox').style.display = 'none';
             document.getElementById('lightbox').setAttribute('aria-hidden','true');
             document.body.style.overflow = '';
