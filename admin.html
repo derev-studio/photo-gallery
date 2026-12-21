@@ -78,8 +78,30 @@ const cloudflareBase='https://dash.cloudflare.com/305d84a99e16f5a5c4644ea35554e5
 function renderCloudflare(d){const h=String(d.cfHost);const link=cloudflareBase+encodeURIComponent(h);return `<div class="site-row"><div class="site-name"><h2><a href="${esc(d.url)}" style="color:inherit;text-decoration:none">${esc(d.title)}</a></h2><div class="site-id">${esc(h)} · Cloudflare</div></div><div class="muted">Посещения и просмотры в отдельном отчёте по этому адресу</div><div class="actions"><a class="btn blue" target="_blank" rel="noopener" href="${esc(d.url)}">Сайт</a><a class="btn green" target="_blank" rel="noopener" href="${esc(link)}">Статистика</a></div></div>`;}
 function render(j){const pages=j.pages||[],siteRows=j.sites||[];sites.innerHTML=defs.map(d=>{if(d.cfHost)return renderCloudflare(d);const pr=pages.filter(r=>(!d.gaNew||!r.host||r.host==='derev-studio.github.io')&&ownsPage(d.id,r.path));const sr=d.gaNew?siteRows.find(r=>String(r.name||'').toLowerCase()===d.id):rowFor(siteRows,d.id,d.title);const views=(sr&&Number.isFinite(Number(sr.views)))?(Number(sr.views)||0):pr.reduce((a,r)=>a+(Number(r.views)||0),0);const uniquePages=(sr&&Number.isFinite(Number(sr.pages)))?(Number(sr.pages)||0):new Set(pr.map(r=>String(r.path||'/').split('?')[0])).size;const hasData=!!sr||pr.length>0;const users=sr?Number(sr.users)||0:0;return `<div class="site-row ${d.service?'service':''}"><div class="site-name"><h2><a href="${d.url}" style="color:inherit;text-decoration:none">${esc(d.title)}</a></h2><div class="site-id">${esc(d.id)}${d.service?' · служебная страница':''}</div>${!hasData?'<div class="muted" title="Пока нет наблюдений в выбранном периоде; это не доказательство отсутствия посещений">⏳ Данные аналитики ещё не поступили</div>':''}</div><div class="metrics"><div class="metric"><span>Пользователи</span><b>${sr?n(users):"—"}</b></div><div class="metric"><span>Просмотры</span><b>${hasData?n(views):"—"}</b></div><div class="metric"><span>Страниц с визитами</span><b>${hasData?n(uniquePages):"—"}</b></div><div class="metric"><span>Период</span><b>${days===0?'Сегодня':days+' дн.'}</b></div></div><div class="actions"><a class="btn blue" target="_blank" rel="noopener" href="${d.url}">Сайт</a><a class="btn green" target="_blank" rel="noopener" href="site-analytics.html?site=${encodeURIComponent(d.id)}">Статистика</a></div></div>`}).join('')}
 async function load(){status.textContent='Загружаю…';try{const u=auth.currentUser;if(!u)return;const token=await u.getIdToken();const r=await fetch(worker,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({action:'analytics',days})});const j=await r.json();if(!r.ok)throw new Error(j.error||'Ошибка Analytics');render(j);status.textContent='Обновлено '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}catch(e){status.textContent='Ошибка: '+e.message}}
-loginBtn.onclick=async()=>{loginMsg.textContent='';try{await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider())}catch(e){loginMsg.textContent=e.message}};
-auth.onAuthStateChanged(async u=>{if(!u)return;try{const token=await u.getIdToken();const r=await fetch(worker,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({action:'whoami'})});const j=await r.json();if(!r.ok||!j.isOwner){loginMsg.textContent='Личный раздел недоступен для этого аккаунта';return}localStorage.setItem('derev_owner_browser_v1','1');loginBox.classList.add('hidden');dashboard.classList.remove('hidden');acct.textContent=(j.name||j.email||u.email||'Аккаунт');load()}catch(e){loginMsg.textContent=e.message}});
+loginBtn.onclick=async()=>{
+  if(loginBtn.disabled)return;
+  loginMsg.textContent='';
+  loginBtn.disabled=true;
+  loginBtn.textContent='Открываю вход Google…';
+  try {
+    await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+  } catch(e) {
+    const hints={
+      'auth/popup-blocked':'Браузер заблокировал окно Google. Открой кабинет в обычной вкладке браузера и нажми кнопку ещё раз.',
+      'auth/popup-closed-by-user':'Окно Google закрылось до завершения входа. Нажми кнопку и закончи выбор аккаунта в окне Google.',
+      'auth/cancelled-popup-request':'Другой вход ещё не завершён. Вернись в окно Google или закрой его и попробуй снова.',
+      'auth/network-request-failed':'Не удалось связаться с Google. Проверь интернет и повтори вход.',
+      'auth/web-storage-unsupported':'Эта вкладка не сохраняет сеанс входа. Открой кабинет в обычной вкладке Safari или Chrome.',
+      'auth/unauthorized-domain':'Google не разрешил вход с этого адреса. Открой прежнюю ссылку личного кабинета.'
+    };
+    const code=String(e?.code||'').match(/^auth\/[a-z0-9-]+$/)?.[0];
+    loginMsg.textContent=hints[code]||('Не удалось войти через Google.'+(code?' Код: '+code:''));
+  } finally {
+    loginBtn.disabled=false;
+    loginBtn.textContent='Продолжить через Google';
+  }
+};
+auth.onAuthStateChanged(async u=>{if(!u)return;try{const token=await u.getIdToken();const r=await fetch(worker,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({action:'whoami'})});const j=await r.json();if(!r.ok||!j.isOwner){loginMsg.textContent='Личный раздел недоступен для этого аккаунта';return}try{localStorage.setItem('derev_owner_browser_v1','1')}catch{}loginBox.classList.add('hidden');dashboard.classList.remove('hidden');acct.textContent=(j.name||j.email||u.email||'Аккаунт');load()}catch(e){loginMsg.textContent=e.message}});
 document.querySelectorAll('.period').forEach(b=>b.onclick=()=>{document.querySelectorAll('.period').forEach(x=>x.classList.remove('blue'));b.classList.add('blue');days=Number(b.dataset.days);load()});reload.onclick=load;
 </script>
 </body>
