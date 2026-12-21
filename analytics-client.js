@@ -23,6 +23,9 @@
 
   function siteId() {
     const host = location.hostname.toLowerCase();
+    // Independent custom-domain sites must never be classified as Empire.
+    const customSite = {"sin-chan.derevv.com":"sin-chan-live","alex-market.derevv.com":"alex-market","pinat-hapri.derevv.com":"pinat-hapri","anzhelika-bogdanova.derevv.com":"anzhelika-bogdanova","spasibo-vam.derevv.com":"spasibo-vam-live","derevv.com":"derevv"};
+    if (Object.prototype.hasOwnProperty.call(customSite, host)) return customSite[host];
     if (host === 'irina-photo.github.io') return 'irina-photo';
     if (host === 'dasha-home.github.io') return 'dasha-soul-art';
     const parts = location.pathname.split('/').filter(Boolean);
@@ -62,6 +65,11 @@
     }
     if (site === 'ryzhik-professor' || site === 'rytsar-v-voilochnykh-tapochkakh' || site === 'case-journey' || site === 'ya-progolosoval') {
       u.pathname = `/${site}${u.pathname}`;
+      return u.href;
+    }
+    if (["sin-chan-live","alex-market","pinat-hapri","anzhelika-bogdanova","spasibo-vam-live","derevv"].includes(site)) {
+      u.pathname = '/'+site+(u.pathname==='/'?'/':u.pathname);
+      u.search = ''; u.hash = '';
       return u.href;
     }
     if (site !== 'empire') return location.href;
