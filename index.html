@@ -985,7 +985,7 @@
         function renderNigelComments(photoId) {
             return nigelForPhoto(photoId).map(([key,c]) => `
                 <div class="comment nigel-comment">
-                    <span class="c-author nigel-author"><img class="nigel-avatar" src="${nigelAvatarUrl}" alt="" loading="lazy"><span>Найджел Лоринг<span class="nigel-caption">Литературный персонаж</span></span></span>
+                    <span class="c-author nigel-author"><img class="nigel-avatar" src="${nigelAvatarUrl}" alt="" loading="lazy"><span>Найджел Лоринг<span class="nigel-caption">Тот самый</span></span></span>
                     <span class="c-text">${escapeHtml(c.text)}</span>
                     <span class="c-time">${escapeHtml(new Date(c.createdAt).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'}))}</span>
                     ${isAdmin && authUser ? `<span class="c-actions"><button type="button" data-photo="${escapeHtml(String(photoId))}" data-comment="${escapeHtml(key)}" onclick="editNigelComment(this.dataset.photo,this.dataset.comment)">✎ Изменить</button><button type="button" data-photo="${escapeHtml(String(photoId))}" data-comment="${escapeHtml(key)}" onclick="removeNigelComment(this.dataset.photo,this.dataset.comment)">✕ Удалить</button></span>` : ''}
