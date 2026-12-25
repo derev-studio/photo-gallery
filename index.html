@@ -1019,13 +1019,21 @@
         let currentUser = "";
         let nsfwModel = null;
         let sensitivityLevel = 2; // 1-3
-        // В сетке показываем миниатюру ImgBB; оригинал открывается только по нажатию.
-        // Для старых работ без thumbUrl сохраняем прежнее поведение.
+        // Миниатюра служит запасным изображением при недоступности оригинала.
+        // В сетке и лучших работах показываем оригинал с ленивой загрузкой.
         function galleryThumbUrl(photo) {
             const thumbnail = String(photo?.thumbUrl || '');
             if (/^https:\/\//.test(thumbnail)) return thumbnail;
             const original = String(photo?.img || '');
             return /^https:\/\//.test(original) ? original : '';
+        }
+        function galleryDisplayUrl(photo) {
+            const original = String(photo?.img || '');
+            return /^https:\/\//.test(original) ? original : galleryThumbUrl(photo);
+        }
+        function galleryFallbackUrl(photo) {
+            const thumb = galleryThumbUrl(photo);
+            return thumb !== galleryDisplayUrl(photo) ? thumb : '';
         }
         function escapeHtml(value) {
             return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -1118,11 +1126,12 @@
                     + ')" aria-label="Открыть художественное ню, подтверждаю возраст 18+">'
                     + '<strong>+18</strong><span>Художественное ню<br>Нажимая, подтверждаете, что вам исполнилось 18 лет</span></button>';
             }
-            const safeImage = escapeHtml(galleryThumbUrl(photo));
+            const safeImage = escapeHtml(galleryDisplayUrl(photo));
+            const safeFallback = escapeHtml(galleryFallbackUrl(photo));
             const imageArg = encodeURIComponent(photo.img || '');
-            return '<img src="' + safeImage + '" loading="lazy" alt="Работа автора ' + escapeHtml(photo.author || 'Автор')
+            return '<img src="' + safeImage + '" data-fallback="' + safeFallback + '" loading="lazy" decoding="async" alt="Работа автора ' + escapeHtml(photo.author || 'Автор')
                 + '" onclick="openLightbox(decodeURIComponent(\'' + imageArg
-                + '\'))" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'">'
+                + '\'))" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=\'\';}else{this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'}">'
                 + '<div class="broken-photo">Фото недоступно</div>';
         }
         window.revealNudePhoto = function(id) {
@@ -2314,12 +2323,13 @@
                 '<div class="featured-header"><h3>⭐ Лучшие фото</h3><span>' + featured.length + ' работ · нажмите на фото для просмотра</span></div>' +
                 '<div class="featured-grid">' +
                 visibleFeatured.map(photo => {
-                    const safeUrl = escapeHtml(galleryThumbUrl(photo));
+                    const safeUrl = escapeHtml(galleryDisplayUrl(photo));
+                    const fallbackUrl = escapeHtml(galleryFallbackUrl(photo));
                     const imageArg = encodeURIComponent(photo.img);
                     const author = escapeHtml(photo.author || 'Автор');
                     return `<article class="featured-tile">
                         <button class="featured-image-btn" type="button" onclick="openLightbox(decodeURIComponent('${imageArg}'))" aria-label="Посмотреть работу автора ${author}">
-                            <img src="${safeUrl}" alt="Фотография автора ${author}" loading="eager">
+                            <img src="${safeUrl}" data-fallback="${fallbackUrl}" alt="Фотография автора ${author}" loading="lazy" decoding="async" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback='';}">
                             <span class="featured-author">${author}</span>
                         </button>
                         ${renderGalleryRating(photo)}
