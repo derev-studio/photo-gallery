@@ -2577,7 +2577,6 @@
                                         ${commentMediaToolbar()}
                                         <div class="comment-length-note">Комментарий или рассказ — до 60 000 символов.</div>
                                         <button onclick="addComment(${item.id})">Опубликовать комментарий</button>
-                                        ${isAdmin && authUser ? `<button type="button" class="nigel-publish" data-photo="${escapeHtml(String(item.id))}" onclick="addNigelComment(this.dataset.photo)" ${nigelBusy.has(String(item.id)) ? 'disabled' : ''}><img class="nigel-avatar" src="${nigelAvatarUrl}" alt="">Опубликовать как Найджел Лоринг</button>` : ''}
                                     </div>
                                 </div>
                             </div>
