@@ -401,6 +401,11 @@
             align-items: start; min-width: 0;
         }
         .comment .c-author { grid-column: 1; font-weight: 700; }
+        .nigel-author { display:flex; align-items:center; gap:10px; min-width:0; }
+        .nigel-avatar { width:42px; height:42px; border-radius:50%; object-fit:cover; border:2px solid #bba16c; flex:none; }
+        .nigel-caption { display:block; font-weight:400; color:#64748b; font-size:12px; }
+        .nigel-publish { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:12px; color:#fff; background:#253b55; }
+        .nigel-publish .nigel-avatar { width:30px; height:30px; }
         .comment .c-text {
             grid-column: 1 / -1; min-width: 0; max-width: 90ch;
             overflow-wrap: anywhere; white-space: pre-wrap; word-break: normal;
@@ -964,6 +969,22 @@
         let photoEditorUids = new Set();
         let authUser = null;
         let allPhotos = [];
+        let nigelComments = {};
+        const nigelBusy = new Set();
+        const nigelAvatarUrl = 'nigel-loring-avatar.jpg';
+        function nigelForPhoto(id) {
+            return Object.entries(nigelComments[String(id)] || {}).filter(([key,c]) => /^[-_A-Za-z0-9]+$/.test(key) && c && typeof c.text === 'string' && Number.isFinite(c.createdAt))
+                .sort((a,b) => a[1].createdAt - b[1].createdAt);
+        }
+        function renderNigelComments(photoId) {
+            return nigelForPhoto(photoId).map(([key,c]) => `
+                <div class="comment nigel-comment">
+                    <span class="c-author nigel-author"><img class="nigel-avatar" src="${nigelAvatarUrl}" alt="" loading="lazy"><span>Найджел Лоринг<span class="nigel-caption">Литературный персонаж</span></span></span>
+                    <span class="c-text">${escapeHtml(c.text)}</span>
+                    <span class="c-time">${escapeHtml(new Date(c.createdAt).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'}))}</span>
+                    ${isAdmin && authUser ? `<span class="c-actions"><button type="button" data-photo="${escapeHtml(String(photoId))}" data-comment="${escapeHtml(key)}" onclick="editNigelComment(this.dataset.photo,this.dataset.comment)">✎ Изменить</button><button type="button" data-photo="${escapeHtml(String(photoId))}" data-comment="${escapeHtml(key)}" onclick="removeNigelComment(this.dataset.photo,this.dataset.comment)">✕ Удалить</button></span>` : ''}
+                </div>`).join('');
+        }
         let activeProfile = null;
         const ownPhotosKey = 'gallery_own_photo_ids_v1';
         const recentPhotoKey = 'gallery_recent_photo_v1';
@@ -1996,6 +2017,10 @@
         }
 
         // ===== FIREBASE СИНХРОНИЗАЦИЯ =====
+        db.ref('nigelCommentsV1').on('value', snap => {
+            nigelComments = snap.val() || {};
+            if (typeof window.renderCatalog === 'function' && document.getElementById('tab3').classList.contains('active')) renderCatalog();
+        }, error => console.warn('Nigel comments:', error.code));
         db.ref('photos').on('value', (snapshot) => {
             const data = snapshot.val();
             allPhotos = data ? Object.values(data) : [];
@@ -2461,6 +2486,7 @@
                 items.forEach(item => {
                     const isBanned = item.author === 'Александр Деревяшкин' && window._banned;
                     const comments = item.comments || [];
+                    const totalComments = comments.length + nigelForPhoto(item.id).length;
                     const isFav = favorites.includes(item.id);
                     const imageUrl = /^https:\/\//.test(item.img || '') ? item.img : '';
                     const safeImage = escapeHtml(imageUrl);
@@ -2501,7 +2527,7 @@
                                         <button class="icon-btn" onclick="downloadPhoto(decodeURIComponent('${imageArg}'))" title="Скачать">📥</button>
                                         <button class="icon-btn" onclick="location.href='editor.html?image='+encodeURIComponent(decodeURIComponent('${imageArg}'))" title="Открыть в фоторедакторе">🎨</button>
                                         ` : ''}
-                                        <button class="icon-btn" onclick="toggleComments(${item.id})" title="Комментарии">💬${comments.length ? ' ' + comments.length : ''}</button>
+                                        <button class="icon-btn" onclick="toggleComments(${item.id})" title="Комментарии">💬${totalComments ? ' ' + totalComments : ''}</button>
                                         ${(isAdmin || (authUser && (item.ownerUid === authUser.uid || (!item.ownerUid && ownPhotoIds.has(Number(item.id)))))) ? `<button class="icon-btn" style="color:#b42318;" onclick="deletePhoto(${item.id})" title="Удалить свою работу" aria-label="Удалить работу">🗑️</button>` : ''}
                                     </div>
                                 </div>
@@ -2539,11 +2565,13 @@
                                             </div>
                                         `).join('')}
                                     </div>
+                                    <div class="nigel-comments">${renderNigelComments(item.id)}</div>
                                     <div class="comment-input-area" ${[...activeCommentEdits].some(k => k.startsWith(item.id + ':')) ? 'hidden' : ''}>
                                         <textarea id="comment-input-${item.id}" data-comment-photo="${item.id}" placeholder="Ваш комментарий..." rows="10" maxlength="60000" aria-label="Написать комментарий или рассказ (до 60 000 символов)"></textarea>
                                         ${commentMediaToolbar()}
                                         <div class="comment-length-note">Комментарий или рассказ — до 60 000 символов.</div>
                                         <button onclick="addComment(${item.id})">Опубликовать комментарий</button>
+                                        ${isAdmin && authUser ? `<button type="button" class="nigel-publish" data-photo="${escapeHtml(String(item.id))}" onclick="addNigelComment(this.dataset.photo)" ${nigelBusy.has(String(item.id)) ? 'disabled' : ''}><img class="nigel-avatar" src="${nigelAvatarUrl}" alt="">Опубликовать как Найджел Лоринг</button>` : ''}
                                     </div>
                                 </div>
                             </div>
@@ -2663,6 +2691,47 @@
             return '<div class="comment-media-tools"><label class="comment-media-pick">📷 Фото<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onchange="attachCommentImage(this)"></label><button type="button" onclick="addCommentLink(this,true)">▶ Видео</button><button type="button" onclick="addCommentAudio(this)">♫ Музыка</button><button type="button" onclick="addCommentLink(this,false)">🔗 Ссылка</button><span class="comment-media-status" role="status"></span></div>';
         }
 
+        // Литературный персонаж: изолированный раздел, право записи только у владельца.
+        window.addNigelComment = async function(photoId) {
+            photoId = String(photoId);
+            if (!isAdmin || !authUser || !/^\d+$/.test(photoId) || nigelBusy.has(photoId)) return;
+            const input = document.getElementById('comment-input-' + photoId);
+            if (!input) return;
+            const text = input.value.trim();
+            if (!text || text.length > 60000) { input.focus(); return; }
+            if (!allPhotos.some(p => String(p.id) === photoId)) return;
+            if (!confirm('Опубликовать этот комментарий от имени Найджела Лоринга?')) return;
+            nigelBusy.add(photoId);
+            const button = input.parentElement.querySelector('.nigel-publish');
+            if (button) button.disabled = true;
+            try {
+                await db.ref('nigelCommentsV1/' + photoId).push({text,createdAt:firebase.database.ServerValue.TIMESTAMP});
+                commentDrafts.delete(photoId);
+                storeCommentDrafts();
+                const live = document.getElementById('comment-input-' + photoId);
+                if (live) live.value = '';
+            } catch(e) { alert('Не удалось опубликовать комментарий Найджела: ' + e.message); }
+            finally {
+                nigelBusy.delete(photoId);
+                const live = document.getElementById('comment-input-' + photoId)?.parentElement.querySelector('.nigel-publish');
+                if (live) live.disabled = false;
+            }
+        };
+        window.editNigelComment = async function(photoId, key) {
+            if (!isAdmin || !authUser || !/^\d+$/.test(photoId) || !/^[-_A-Za-z0-9]+$/.test(key)) return;
+            const c = nigelComments[photoId]?.[key];
+            if (!c) return;
+            const value = prompt('Изменить комментарий Найджела',c.text);
+            if (value === null || !value.trim() || value.trim().length > 60000 || value.trim() === c.text) return;
+            try { await db.ref('nigelCommentsV1/' + photoId + '/' + key + '/text').set(value.trim()); }
+            catch(e) { alert('Не удалось сохранить: ' + e.message); }
+        };
+        window.removeNigelComment = async function(photoId, key) {
+            if (!isAdmin || !authUser || !/^\d+$/.test(photoId) || !/^[-_A-Za-z0-9]+$/.test(key)) return;
+            if (!confirm('Удалить комментарий Найджела?')) return;
+            try { await db.ref('nigelCommentsV1/' + photoId + '/' + key).remove(); }
+            catch(e) { alert('Не удалось удалить: ' + e.message); }
+        };
         window.addComment = async function(photoId) {
             const input = document.getElementById(`comment-input-${photoId}`);
             if (!input) return;
