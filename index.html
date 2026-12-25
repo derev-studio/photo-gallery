@@ -401,11 +401,17 @@
             align-items: start; min-width: 0;
         }
         .comment .c-author { grid-column: 1; font-weight: 700; }
-        .nigel-author { display:flex; align-items:center; gap:10px; min-width:0; }
-        .nigel-avatar { width:42px; height:42px; border-radius:50%; object-fit:cover; border:2px solid #bba16c; flex:none; }
-        .nigel-caption { display:block; font-weight:400; color:#64748b; font-size:12px; }
-        .nigel-publish { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:12px; color:#fff; background:#253b55; }
-        .nigel-publish .nigel-avatar { width:30px; height:30px; }
+        .gallery-item .nigel-comment { grid-template-columns:minmax(0,1fr); grid-template-areas:"author" "time" "body" "actions"; gap:7px; }
+        .gallery-item .nigel-comment .nigel-author { grid-area:author; display:flex; align-items:center; gap:10px; min-width:0; }
+        .gallery-item .nigel-comment .nigel-author > span { flex:1 1 auto; min-width:0; word-break:normal; overflow-wrap:break-word; line-height:1.25; }
+        .gallery-item .nigel-comment .c-time { grid-area:time; font-size:12px; white-space:normal; }
+        .gallery-item .nigel-comment .c-text { grid-area:body; }
+        .gallery-item .nigel-comment .c-actions { grid-area:actions; flex-wrap:wrap; }
+        .gallery-item .nigel-avatar { box-sizing:border-box; width:44px; min-width:44px; max-width:44px; height:44px; min-height:44px; max-height:44px; aspect-ratio:1; border-radius:50%; object-fit:cover; border:2px solid #bba16c; flex:0 0 44px; cursor:default; background:transparent; }
+        .nigel-caption { display:block; font-weight:400; color:#64748b; font-size:12px; line-height:1.25; }
+        .gallery-item .comment-input-area button.nigel-publish { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; margin-top:12px; color:#fff; background:#253b55; white-space:normal; max-width:100%; }
+        .gallery-item .nigel-publish .nigel-avatar { width:30px; min-width:30px; max-width:30px; height:30px; min-height:30px; max-height:30px; flex-basis:30px; }
+        @media (min-width:650px) { .gallery-item .nigel-comment { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"author time" "body body" "actions actions"; } }
         .comment .c-text {
             grid-column: 1 / -1; min-width: 0; max-width: 90ch;
             overflow-wrap: anywhere; white-space: pre-wrap; word-break: normal;
